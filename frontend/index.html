@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Bee AI Scan — Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0f1117; --surface: #181c27; --surface2: #1e2333;
+    --border: rgba(255,255,255,0.06); --text: #e8eaf0; --muted: #6b7280;
+    --green: #22c55e; --green-dim: rgba(34,197,94,0.12);
+    --amber: #f59e0b; --amber-dim: rgba(245,158,11,0.12);
+    --blue: #3b82f6;  --blue-dim: rgba(59,130,246,0.12);
+    --red: #ef4444;   --red-dim: rgba(239,68,68,0.12);
+    --teal: #14b8a6;  --purple: #a855f7;
+    --font: 'DM Sans', sans-serif; --mono: 'DM Mono', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; display: flex; }
+
+  .sidebar { width: 56px; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding: 16px 0; gap: 8px; position: fixed; top: 0; left: 0; height: 100vh; z-index: 100; }
+  .sidebar .logo { width: 32px; height: 32px; background: var(--green); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; margin-bottom: 16px; }
+  .sidebar-icon { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; cursor: pointer; color: var(--muted); }
+  .sidebar-icon.active { background: var(--green-dim); color: var(--green); }
+
+  .main { margin-left: 56px; flex: 1; }
+  .topbar { height: 48px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 20px; gap: 12px; position: sticky; top: 0; z-index: 50; }
+  .topbar-brand { font-size: 13px; font-weight: 600; }
+  .breadcrumb { font-size: 12px; color: var(--muted); }
+  .breadcrumb span { color: var(--text); }
+  .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .search-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px; font-size: 12px; color: var(--text); font-family: var(--font); outline: none; width: 180px; }
+  .search-box::placeholder { color: var(--muted); }
+  .avatar { width: 28px; height: 28px; background: var(--green); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: #000; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .content { padding: 20px; }
+  .api-error { background: var(--red-dim); border: 1px solid rgba(239,68,68,0.2); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--red); margin-bottom: 14px; display: none; }
+
+  .stat-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .stat-card .s-val { font-size: 22px; font-weight: 600; margin-bottom: 2px; }
+  .stat-card .s-lbl { font-size: 11px; color: var(--muted); }
+  .stat-card .s-badge { display: inline-block; font-size: 10px; padding: 2px 6px; border-radius: 99px; font-weight: 500; margin-top: 5px; }
+
+  .grid-top { display: grid; grid-template-columns: 1fr 300px 280px; gap: 14px; margin-bottom: 14px; }
+  .grid-mid { display: grid; grid-template-columns: 1fr 280px; gap: 14px; margin-bottom: 14px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .card-title { font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+  .card-menu { color: var(--muted); cursor: pointer; font-size: 16px; }
+
+  .species-row { margin-bottom: 11px; }
+  .species-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; }
+  .species-name { color: var(--text); }
+  .species-pct  { color: var(--muted); }
+  .bar-track { height: 5px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+  .bar-fill  { height: 100%; border-radius: 99px; transition: width 1.2s ease; }
+
+  .donut-wrap { position: relative; margin: 0 auto 12px; }
+  .donut-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); text-align: center; pointer-events: none; }
+  .donut-center .val { font-size: 20px; font-weight: 600; }
+  .donut-center .lbl { font-size: 10px; color: var(--muted); }
+  .donut-legend { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .legend-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+
+  .trend-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .trend-icon { width: 36px; height: 36px; background: var(--green-dim); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink:0; }
+  .trend-val  { font-size: 22px; font-weight: 600; }
+  .trend-name { font-size: 12px; color: var(--muted); }
+
+  .table-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .table-search { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 5px 12px; font-size: 12px; color: var(--text); font-family: var(--font); outline: none; width: 200px; }
+  .table-search::placeholder { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { padding: 8px 12px; text-align: left; color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: 0.04em; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--text); font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; font-size: 10px; font-weight: 500; }
+  .badge.green { background: var(--green-dim); color: var(--green); }
+  .badge.amber { background: var(--amber-dim); color: var(--amber); }
+  .badge.red   { background: var(--red-dim);   color: var(--red); }
+  .badge.muted { background: rgba(255,255,255,0.05); color: var(--muted); }
+
+  .conf-bar { width: 55px; height: 4px; background: var(--surface2); border-radius: 99px; display: inline-block; vertical-align: middle; overflow: hidden; margin-left: 6px; }
+  .conf-fill { height: 100%; border-radius: 99px; }
+
+  .pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .page-btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; color: var(--text); cursor: pointer; font-size: 11px; font-family: var(--font); }
+  .page-btn:hover { background: var(--surface); }
+
+  .loading { color: var(--muted); font-size: 12px; padding: 20px; text-align: center; }
+  .no-data { text-align: center; padding: 30px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="logo">🐝</div>
+  <div class="sidebar-icon active">📊</div>
+  <div class="sidebar-icon">📈</div>
+  <div class="sidebar-icon">🎬</div>
+  <div class="sidebar-icon">⚙️</div>
+</div>
+
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-brand">Bee AI Scan</div>
+    <div class="breadcrumb">Dashboard / <span>Analytics</span></div>
+    <div class="topbar-right">
+      <input class="search-box" placeholder="Search..."/>
+      <div class="dot" id="api-dot" style="background:var(--amber)" title="Connecting..."></div>
+      <div class="avatar">AI</div>
+    </div>
+  </div>
+
+  <div class="content">
+    <div class="api-error" id="api-error">
+      ⚠️ FastAPI connect nahi ho raha — terminal mein run karo: <code>python main.py --mode api</code>
+    </div>
+
+    <!-- Stat cards -->
+    <div class="stat-row">
+      <div class="stat-card">
+        <div class="s-val" id="s-frames" style="color:var(--green)">—</div>
+        <div class="s-lbl">Frames Processed</div>
+        <div class="s-badge" style="background:var(--green-dim);color:var(--green)">Total</div>
+      </div>
+      <div class="stat-card">
+        <div class="s-val" id="s-maxbees" style="color:var(--blue)">—</div>
+        <div class="s-lbl">Max Bees / Frame</div>
+        <div class="s-badge" style="background:var(--blue-dim);color:var(--blue)">Peak</div>
+      </div>
+      <div class="stat-card">
+        <div class="s-val" id="s-uniqueids" style="color:var(--teal)">—</div>
+        <div class="s-lbl">Unique Bee IDs</div>
+        <div class="s-badge" style="background:rgba(20,184,166,0.12);color:var(--teal)">Tracked</div>
+      </div>
+      <div class="stat-card">
+        <div class="s-val" id="s-avgconf" style="color:var(--amber)">—</div>
+        <div class="s-lbl">Avg Confidence</div>
+        <div class="s-badge" style="background:var(--amber-dim);color:var(--amber)">Model</div>
+      </div>
+      <div class="stat-card">
+        <div class="s-val" id="s-fps" style="color:var(--purple)">—</div>
+        <div class="s-lbl">Processing FPS</div>
+        <div class="s-badge" style="background:rgba(168,85,247,0.12);color:var(--purple)">Speed</div>
+      </div>
+    </div>
+
+    <!-- Top charts row -->
+    <div class="grid-top">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Bee Population per Frame</div>
+          <div class="card-menu">···</div>
+        </div>
+        <canvas id="popChart" height="155"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Detection Quality</div>
+          <div class="card-menu">···</div>
+        </div>
+        <div class="donut-wrap" style="width:150px;height:150px">
+          <canvas id="confDonut"></canvas>
+          <div class="donut-center">
+            <div class="val" id="donut-val">—</div>
+            <div class="lbl">Avg Conf</div>
+          </div>
+        </div>
+        <div class="donut-legend">
+          <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>High ≥0.5</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>Low &lt;0.5</div>
+          <div class="legend-item"><div class="legend-dot" style="background:rgba(255,255,255,0.08)"></div>Empty</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Tracking Trends</div>
+          <div class="card-menu">···</div>
+        </div>
+        <div class="trend-header">
+          <div class="trend-icon">🐝</div>
+          <div>
+            <div class="trend-val" id="trend-val">—</div>
+            <div class="trend-name">Total Detections</div>
+          </div>
+        </div>
+        <canvas id="trendChart" height="100"></canvas>
+      </div>
+    </div>
+
+    <!-- Mid row -->
+    <div class="grid-mid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Tracking Status Distribution</div>
+          <div class="card-menu">···</div>
+        </div>
+        <div id="species-bars"><div class="loading">Loading...</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">ID Composition</div>
+          <div class="card-menu">···</div>
+        </div>
+        <div class="donut-wrap" style="width:130px;height:130px">
+          <canvas id="idDonut"></canvas>
+          <div class="donut-center">
+            <div class="val" id="id-donut-val" style="font-size:17px">—</div>
+            <div class="lbl">IDs</div>
+          </div>
+        </div>
+        <div class="donut-legend" id="id-legend"></div>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="card">
+      <div class="table-header">
+        <div class="card-title">Bee Data Records</div>
+        <input class="table-search" id="table-search" placeholder="Search frame, time..."/>
+      </div>
+      <table>
+        <thead><tr>
+          <th>Frame ID</th><th>Video Time</th><th>Readable Time</th>
+          <th>Bee Count</th><th>Tracked</th><th>Untracked</th>
+          <th>Avg Confidence</th><th>Status</th>
+        </tr></thead>
+        <tbody id="table-body">
+          <tr><td colspan="8"><div class="loading">Loading records...</div></td></tr>
+        </tbody>
+      </table>
+      <div class="pagination">
+        <span id="page-info">Loading...</span>
+        <div style="display:flex;gap:6px">
+          <button class="page-btn" onclick="changePage(-1)">← Prev</button>
+          <button class="page-btn" onclick="changePage(1)">Next →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = "http://127.0.0.1:8000";
+let allFrames = [], currentPage = 0, pageSize = 10, searchQuery = "";
+let popChart, confDonut, trendChart, idDonut;
+
+async function loadData() {
+  try {
+    const res = await fetch(`${API}/data`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    document.getElementById("api-dot").style.background = "var(--green)";
+    document.getElementById("api-error").style.display  = "none";
+
+    const summary = data.summary || {};
+    const frames  = data.frames  || [];
+    allFrames = frames;
+
+    renderStats(summary, frames);
+    renderPopChart(frames);
+    renderConfDonut(frames);
+    renderTrendChart(frames);
+    renderSpeciesBars(frames);
+    renderIdDonut(summary);
+    renderTable();
+  } catch(e) {
+    document.getElementById("api-dot").style.background = "var(--red)";
+    document.getElementById("api-error").style.display  = "block";
+  }
+}
+
+function renderStats(summary, frames) {
+  document.getElementById("s-frames").innerText    = summary.total_frames_processed ?? frames.length;
+  document.getElementById("s-maxbees").innerText   = summary.max_bees_in_frame ?? "—";
+  document.getElementById("s-uniqueids").innerText = summary.unique_bee_ids ?? "—";
+  document.getElementById("s-fps").innerText       = summary.avg_fps ? summary.avg_fps.toFixed(1) : "—";
+  const confs = frames.flatMap(f => (f.detections||[]).map(d=>d.confidence));
+  const avg   = confs.length ? confs.reduce((a,b)=>a+b,0)/confs.length : 0;
+  document.getElementById("s-avgconf").innerText   = avg ? avg.toFixed(2) : "—";
+}
+
+function renderPopChart(frames) {
+  if (popChart) popChart.destroy();
+  popChart = new Chart(document.getElementById("popChart"), {
+    type: "bar",
+    data: {
+      labels: frames.map(f=>`F${f.frame_id}`),
+      datasets: [
+        { label:"Tracked",   data: frames.map(f=>f.tracked_count??0),   backgroundColor:"rgba(34,197,94,0.75)",  borderRadius:3 },
+        { label:"Untracked", data: frames.map(f=>f.untracked_count??0), backgroundColor:"rgba(245,158,11,0.75)", borderRadius:3 },
+      ]
+    },
+    options: {
+      responsive:true,
+      plugins:{ legend:{ labels:{color:"#6b7280",font:{size:10}} } },
+      scales:{
+        x:{ stacked:true, ticks:{color:"#6b7280",font:{size:9}}, grid:{color:"rgba(255,255,255,0.04)"} },
+        y:{ stacked:true, ticks:{color:"#6b7280",font:{size:9}}, grid:{color:"rgba(255,255,255,0.04)"}, beginAtZero:true }
+      }
+    }
+  });
+}
+
+function renderConfDonut(frames) {
+  let high=0,low=0,empty=0;
+  frames.forEach(f=>{ if(!f.object_count){empty++;return;} (f.avg_confidence??0)>=0.5?high++:low++; });
+  const confs = frames.flatMap(f=>(f.detections||[]).map(d=>d.confidence));
+  const avg   = confs.length ? (confs.reduce((a,b)=>a+b,0)/confs.length).toFixed(2) : "—";
+  document.getElementById("donut-val").innerText = avg;
+  if (confDonut) confDonut.destroy();
+  confDonut = new Chart(document.getElementById("confDonut"), {
+    type:"doughnut",
+    data:{ labels:["High","Low","Empty"], datasets:[{ data:[high,low,empty],
+      backgroundColor:["rgba(34,197,94,0.8)","rgba(245,158,11,0.8)","rgba(255,255,255,0.07)"],
+      borderWidth:0, hoverOffset:4 }] },
+    options:{ cutout:"68%", plugins:{legend:{display:false}}, responsive:true }
+  });
+}
+
+function renderTrendChart(frames) {
+  const total = frames.reduce((s,f)=>s+f.object_count,0);
+  document.getElementById("trend-val").innerText = total;
+  if (trendChart) trendChart.destroy();
+  trendChart = new Chart(document.getElementById("trendChart"), {
+    type:"line",
+    data:{
+      labels: frames.map(f=>`F${f.frame_id}`),
+      datasets:[{ data: frames.map(f=>f.object_count),
+        borderColor:"rgba(34,197,94,0.8)", backgroundColor:"rgba(34,197,94,0.08)",
+        fill:true, tension:0.4, pointRadius:2 }]
+    },
+    options:{
+      responsive:true,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:"#6b7280",font:{size:8}},grid:{color:"rgba(255,255,255,0.04)"}},
+        y:{ticks:{color:"#6b7280",font:{size:8}},grid:{color:"rgba(255,255,255,0.04)"},beginAtZero:true}
+      }
+    }
+  });
+}
+
+function renderSpeciesBars(frames) {
+  const total   = frames.length || 1;
+  const rows = [
+    { label:"Frames with Bees",  pct:frames.filter(f=>f.object_count>0).length/total*100,  color:"var(--green)" },
+    { label:"Fully Tracked",     pct:frames.filter(f=>(f.tracked_count??0)>0).length/total*100, color:"var(--blue)" },
+    { label:"Untracked Frames",  pct:frames.filter(f=>(f.untracked_count??0)>0).length/total*100, color:"var(--amber)" },
+    { label:"High Confidence",   pct:frames.filter(f=>(f.avg_confidence??0)>=0.5).length/total*100, color:"var(--teal)" },
+    { label:"Empty Frames",      pct:frames.filter(f=>f.object_count===0).length/total*100, color:"var(--red)" },
+  ];
+  document.getElementById("species-bars").innerHTML = rows.map(r=>`
+    <div class="species-row">
+      <div class="species-label">
+        <span class="species-name">${r.label}</span>
+        <span class="species-pct">${r.pct.toFixed(1)}%</span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" style="width:${r.pct}%;background:${r.color}"></div></div>
+    </div>`).join("");
+}
+
+function renderIdDonut(summary) {
+  const ids    = summary.id_statistics || {};
+  const keys   = Object.keys(ids);
+  const colors = ["rgba(34,197,94,0.8)","rgba(59,130,246,0.8)","rgba(20,184,166,0.8)","rgba(245,158,11,0.8)","rgba(168,85,247,0.8)"];
+  document.getElementById("id-donut-val").innerText = keys.length || "—";
+  if (idDonut) idDonut.destroy();
+  idDonut = new Chart(document.getElementById("idDonut"), {
+    type:"doughnut",
+    data:{ labels: keys.map(k=>`ID ${k}`),
+      datasets:[{ data: keys.length ? keys.map(k=>ids[k].times_seen) : [1],
+        backgroundColor: keys.length ? colors.slice(0,keys.length) : ["rgba(255,255,255,0.06)"],
+        borderWidth:0 }] },
+    options:{ cutout:"65%", plugins:{legend:{display:false}}, responsive:true }
+  });
+  document.getElementById("id-legend").innerHTML = keys.map((k,i)=>`
+    <div class="legend-item">
+      <div class="legend-dot" style="background:${colors[i]||'var(--muted)'}"></div>ID ${k}
+    </div>`).join("");
+}
+
+function renderTable() {
+  const q = searchQuery.toLowerCase();
+  const filtered = q ? allFrames.filter(f =>
+    String(f.frame_id).includes(q) ||
+    (f.readable_time||"").toLowerCase().includes(q) ||
+    String(f.object_count).includes(q)) : allFrames;
+
+  const start = currentPage * pageSize;
+  const page  = filtered.slice(start, start + pageSize);
+  document.getElementById("page-info").innerText =
+    `${start+1}–${Math.min(start+pageSize,filtered.length)} of ${filtered.length} records`;
+
+  const tbody = document.getElementById("table-body");
+  if (!page.length) { tbody.innerHTML=`<tr><td colspan="8"><div class="no-data">No records found</div></td></tr>`; return; }
+
+  tbody.innerHTML = page.map(f => {
+    const conf  = f.avg_confidence ?? 0;
+    const cCol  = conf===0?"#6b7280":conf>=0.5?"var(--green)":"var(--amber)";
+    const sec   = f.video_second ?? 0;
+    const mm    = String(Math.floor(sec/60)).padStart(2,"0");
+    const ss    = String(Math.floor(sec%60)).padStart(2,"0");
+    let badge   = f.object_count===0
+      ? `<span class="badge muted">No Bees</span>`
+      : (f.untracked_count??0)===0
+        ? `<span class="badge green">✓ Tracked</span>`
+        : (f.tracked_count??0)===0
+          ? `<span class="badge red">✗ Untracked</span>`
+          : `<span class="badge amber">⚡ Partial</span>`;
+    return `<tr>
+      <td>${f.frame_id}</td>
+      <td>${mm}:${ss}</td>
+      <td>${f.readable_time??"—"}</td>
+      <td><strong>${f.object_count}</strong></td>
+      <td>${f.tracked_count??0}</td>
+      <td>${f.untracked_count??0}</td>
+      <td>${conf?conf.toFixed(3):"—"}<span class="conf-bar"><span class="conf-fill" style="width:${Math.round(conf*100)}%;background:${cCol}"></span></span></td>
+      <td>${badge}</td>
+    </tr>`;
+  }).join("");
+}
+
+function changePage(dir) {
+  const q = searchQuery.toLowerCase();
+  const filtered = q ? allFrames.filter(f=>String(f.frame_id).includes(q)) : allFrames;
+  const maxPage  = Math.ceil(filtered.length/pageSize)-1;
+  currentPage    = Math.max(0,Math.min(maxPage,currentPage+dir));
+  renderTable();
+}
+
+document.getElementById("table-search").addEventListener("input",e=>{
+  searchQuery=e.target.value; currentPage=0; renderTable();
+});
+
+loadData();
+</script>
+</body>
+</html>
